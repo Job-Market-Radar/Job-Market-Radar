@@ -31,3 +31,9 @@ module "cicd" {
   github_repo  = "Job-Market-Radar@357161711/Job-Market-Radar@1459352965"
   state_bucket = "jmr-tfstate-885069197789"
 }
+
+module "monitoring" {
+  source         = "./modules/monitoring"
+  alb_arn_suffix = module.ecs.alb_arn_suffix
+  cluster_arn    = module.ecs.cluster_arn
+}

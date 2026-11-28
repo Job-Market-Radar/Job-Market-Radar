@@ -41,3 +41,7 @@ output "gha_plan_role_arn" {
 output "gha_deploy_role_arn" {
   value = module.cicd.deploy_role_arn
 }
+
+output "alerts_topic_arn" {
+  value = module.monitoring.alerts_topic_arn
+}

@@ -1,4 +1,4 @@
 variable "repositories" {
   type    = list(string)
-  default = ["api", "fetcher", "ai"]
+  default = ["api", "fetcher", "ai", "dashboard"]
 }

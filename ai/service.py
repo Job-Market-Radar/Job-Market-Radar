@@ -30,10 +30,12 @@ VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
 """
 
 # Postings that pass the optional filters. A NULL filter means "don't filter on this".
+# since = from this date on; until = before this date (so weekly windows don't overlap).
 FILTERED = """
 FROM postings
 WHERE extracted_at IS NOT NULL
   AND (%(since)s::date IS NULL OR posted_at >= %(since)s::date)
+  AND (%(until)s::date IS NULL OR posted_at < %(until)s::date)
   AND (%(seniority)s::text IS NULL OR seniority = %(seniority)s)
 """
 COUNT_POSTINGS = "SELECT count(*) " + FILTERED
@@ -42,6 +44,7 @@ TOP_SKILLS = (
     + FILTERED.replace("FROM postings", "FROM postings, unnest(skills) AS skill")
     + "GROUP BY skill ORDER BY count DESC, skill LIMIT %(limit)s"
 )
+
 # Filters for GET /jobs. A NULL filter means "don't filter on this".
 # skills @> list means "the posting has ALL of these skills".
 JOB_FILTERS = """
@@ -51,6 +54,7 @@ WHERE (%(skills)s::text[] IS NULL OR skills @> %(skills)s::text[])
   AND (%(remote)s::text IS NULL OR remote = %(remote)s)
   AND (%(source)s::text IS NULL OR source = %(source)s)
 """
+
 app = FastAPI(title="Job Market Radar AI service")
 
 
@@ -92,6 +96,7 @@ def pdf_text(data: bytes) -> str:
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
 
 @app.get("/jobs")
 def list_jobs(
@@ -135,9 +140,10 @@ def stats_skills(
     conn: Conn,
     limit: Annotated[int, Query(ge=1, le=200)] = 20,
     since: str | None = None,
+    until: str | None = None,
     seniority: str | None = None,
 ):
-    params = {"since": since, "seniority": seniority, "limit": limit}
+    params = {"since": since, "until": until, "seniority": seniority, "limit": limit}
     total = conn.execute(COUNT_POSTINGS, params).fetchone()[0]
     rows = conn.execute(TOP_SKILLS, params).fetchall()
     items = [

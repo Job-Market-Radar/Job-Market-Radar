@@ -168,11 +168,6 @@ Tests: `cd ai; python -m pytest` (22 tests, no API key or database needed).
 | API latency (`/match-cv`, `/jobs`) | |
 | Monthly AWS cost | |
 
-## What I learned
-
-> TODO (AI engineer): in your own words
-
-> TODO (cloud engineer): in your own words
 
 ## Team
 

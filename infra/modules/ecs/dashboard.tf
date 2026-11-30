@@ -39,7 +39,10 @@ resource "aws_vpc_security_group_egress_rule" "dashboard_https" {
 
 resource "aws_vpc_security_group_egress_rule" "dashboard_http_to_alb" {
   security_group_id = aws_security_group.dashboard.id
-  description       = "HTTP out: calls the API through the public load balancer URL"  to_port           = 80
+  description       = "HTTP out: calls the API through the public load balancer URL"
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
   cidr_ipv4         = "0.0.0.0/0"
 }
 

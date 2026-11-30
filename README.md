@@ -9,7 +9,7 @@ of each job's skills you have and which you're missing.
 Built in 7 days by a two-person team: an AI engineer (data, extraction, embeddings, matching, evaluation,
 dashboard) and a cloud engineer (AWS infrastructure, Docker, CI/CD, monitoring).
 
-> TODO: link to the live dashboard and the 2-minute demo video
+
 
 ---
 
@@ -24,7 +24,35 @@ dashboard) and a cloud engineer (AWS infrastructure, Docker, CI/CD, monitoring).
 
 ## Architecture
 
-> TODO (cloud engineer): architecture diagram
+```mermaid
+flowchart LR
+    user([User]) -->|HTTP| alb[Application Load Balancer]
+
+    subgraph vpc[VPC 10.0.0.0/16 · eu-north-1]
+        subgraph public[Public subnets · 2 AZs]
+            alb
+            dash[Dashboard<br/>Streamlit · ECS Fargate]
+            ai[AI service<br/>FastAPI · ECS Fargate]
+            api[API<br/>FastAPI · ECS Fargate]
+            fetcher[Fetcher<br/>daily ECS task]
+        end
+        subgraph private[Private subnets · 2 AZs]
+            rds[(RDS Postgres<br/>+ pgvector)]
+        end
+    end
+
+    alb -->|/ default| dash
+    alb -->|/jobs, /stats, /match-cv| ai
+    alb -->|/health, /docs| api
+    dash -->|calls the API| alb
+    ai --> rds
+    fetcher --> rds
+    sched[EventBridge Scheduler<br/>07:00 daily] --> fetcher
+    fetcher -->|extraction, embeddings| gemini[Gemini API]
+    ai -->|CV skills, embeddings| gemini
+    secrets[Secrets Manager] -.-> ai
+    secrets -.-> fetcher
+```
 
 ```
 Remotive API ─┐
@@ -117,7 +145,17 @@ out of free-tier requests after about 18 postings a day. It's only used as a fal
 
 - **Extraction:** about **$0.0005 per posting**. A real re-extraction of 245 postings cost **$0.122**,
   matching the estimate from the test set within a cent.
-- **AWS:** TODO (cloud engineer): monthly cost from Cost Explorer.
+- **AWS:** building and running the project in November used **$18.19** of AWS credits:
+
+  | Service | Cost |
+  |---|---|
+  | ECS Fargate (API, AI service, dashboard, daily fetcher) | $5.15 |
+  | RDS Postgres | $4.47 |
+  | Load balancer | $4.41 |
+  | Public IPv4 addresses | $3.75 |
+  | Everything else (Secrets Manager, EC2 test, ECR, S3, SNS, CloudWatch) | $0.41 |
+
+  About 95% is resources billed by the hour. S3, CloudWatch, SNS, ECR and the scheduler cost almost nothing at this size.
 
 ## Known limitations
 
@@ -153,12 +191,45 @@ Tests: `cd ai; python -m pytest` (22 tests, no API key or database needed).
 
 ## Deployment
 
-> TODO (cloud engineer): Terraform modules, ECS services, the daily EventBridge schedule, GitHub Actions
+Everything runs on AWS in `eu-north-1`, defined in Terraform (`infra/`) and deployed by GitHub Actions.
+
+**Infrastructure (Terraform modules)**
+
+| Module | What it creates |
+|---|---|
+| `network` | VPC, 2 public + 2 private subnets in two availability zones, internet gateway, route tables |
+| `data` | RDS Postgres (private subnets, encrypted, 7-day backups), raw-data S3 bucket, Secrets Manager |
+| `registry` | ECR repositories for the 4 images (immutable tags, scan on push, keep last 10) |
+| `ecs` | Fargate cluster, 3 services + the fetcher task, load balancer with path routing, IAM roles, security groups, daily schedule |
+| `cicd` | GitHub OIDC provider and the plan/deploy roles |
+| `monitoring` | SNS email alerts, CloudWatch alarms, CloudWatch dashboard |
+
+Terraform state is stored in S3 with native locking; `infra/bootstrap/` creates that bucket.
+
+**Security**
+
+- The database is in private subnets with no route to the internet.
+- Security groups are chained: internet → load balancer (80) → services (8000/8501) → database (5432). Nothing else is allowed in.
+- Each ECS task has a least-privilege role: the services can read only their two secrets; the API can only read/write the raw-data bucket; the dashboard has no AWS permissions at all.
+- Secrets (database password, Gemini key) live in Secrets Manager and are injected at task start, never stored in code or Terraform.
+- GitHub Actions uses **OIDC**, so no AWS keys are stored in GitHub. PRs get a read-only role; only pushes to `main` get the deploy role.
+
+**CI/CD (GitHub Actions)**
+
+1. **Every PR:** lint (ruff), tests (pytest), Docker build. If `infra/` changed, `terraform plan` runs and is posted as a PR comment.
+2. **Merge to `main`:** build the 4 images, tag them with the commit SHA, push to ECR, `terraform apply`, and wait until ECS reports the services stable. A failed deploy rolls back automatically (ECS circuit breaker).
+3. **Daily at 07:00 (Istanbul):** EventBridge Scheduler runs the fetcher as an ECS task: fetch → clean → extract → embed.
+
+**Monitoring**
+
+- **Alerts by email (SNS):** 5xx errors from the services, 5xx errors from the load balancer, database CPU above 80%, and a failed daily run.
+- **CloudWatch dashboard:** requests, errors, response time, CPU per service, database CPU and connections, and each daily run's results.
+- **Logs:** each service writes to its own CloudWatch log group, kept for 7 days.
 > (PR → plan, merge → build, push, deploy), OIDC, CloudWatch dashboard and alarms.
 
 ## Real numbers
 
-> TODO (together): fill in from the AWS run
+
 
 | | |
 |---|---|

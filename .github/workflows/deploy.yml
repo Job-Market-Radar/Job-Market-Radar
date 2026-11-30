@@ -27,6 +27,9 @@ jobs:
           - name: api
             context: ./api
             dockerfile: api/Dockerfile
+          - name: dashboard
+            context: ./dashboard
+            dockerfile: dashboard/Dockerfile
           - name: fetcher
             context: ./ai
             dockerfile: ai/Dockerfile
@@ -77,4 +80,4 @@ jobs:
         run: terraform apply -auto-approve -input=false -lock-timeout=120s -var "image_tag=${GITHUB_SHA::7}"
 
       - name: Wait for the services to be stable
-        run: aws ecs wait services-stable --cluster jmr-cluster --services jmr-api jmr-ai
+        run: aws ecs wait services-stable --cluster jmr-cluster --services jmr-api jmr-ai jmr-dashboard

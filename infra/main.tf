@@ -24,6 +24,7 @@ module "ecs" {
   db_security_group_id = module.data.db_security_group_id
   fetcher_image        = "${module.registry.repository_urls["fetcher"]}:${var.image_tag}"
   ai_image             = "${module.registry.repository_urls["ai"]}:${var.image_tag}"
+  dashboard_image      = "${module.registry.repository_urls["dashboard"]}:${var.image_tag}"
 }
 
 module "cicd" {

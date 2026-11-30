@@ -37,3 +37,7 @@ variable "fetcher_image" {
 variable "ai_image" {
   type = string
 }
+
+variable "dashboard_image" {
+  type = string
+}

@@ -1,0 +1,38 @@
+name: Stop app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: arn:aws:iam::885069197789:role/jmr-gha-deploy
+          aws-region: eu-north-1
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Init
+        run: terraform init -input=false
+
+      - name: Destroy the paid parts
+        run: >
+          terraform destroy -auto-approve -input=false -lock-timeout=120s
+          -var "image_tag=${GITHUB_SHA::7}"
+          -target=module.ecs
+          -target=module.data.aws_db_instance.main
